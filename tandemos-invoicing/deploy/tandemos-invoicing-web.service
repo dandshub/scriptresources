@@ -1,0 +1,24 @@
+[Unit]
+Description=TandemOS invoicing web page
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Restart=on-failure
+RestartSec=5
+User=invoicing
+WorkingDirectory=/opt/tandemos-invoicing
+Environment=INVOICING_CONFIG=/opt/tandemos-invoicing/conf/config.toml
+Environment=INVOICING_DATA=/opt/tandemos-invoicing/data
+EnvironmentFile=/etc/tandemos-invoicing.env
+# One worker, because the login lockout is counted in memory.
+ExecStart=/opt/tandemos-invoicing/.venv/bin/gunicorn --workers 1 --threads 4 --timeout 180 --no-control-socket \
+  --bind 0.0.0.0:8443 --certfile conf/tls.crt --keyfile conf/tls.key "invoicing.web.app:create_app()"
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tandemos-invoicing/data /opt/tandemos-invoicing/conf
+
+[Install]
+WantedBy=multi-user.target

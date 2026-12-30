@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Set up{% endblock %}
+{% block main %}
+<h1>Finish setting up</h1>
+<p class="lead">Nothing is sent until these are complete and you start the client.</p>
+<ol class="card steps">
+  {% set first = raw.clients[0].id if raw.clients else none %}
+  <li><a href="{{ url_for('settings') }}">Your business, email and Microsoft 365 details</a>
+    <span class="tag {{ 'warn' if settings_todo else 'paid' }}">{{ 'To do' if settings_todo else 'Done' }}</span></li>
+  <li><a href="{{ url_for('client', client_id=first) }}">Client details and price</a>
+    <span class="tag {{ 'warn' if client_todo else 'paid' }}">{{ 'To do' if client_todo else 'Done' }}</span></li>
+</ol>
+{% endblock %}

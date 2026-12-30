@@ -1,6 +1,10 @@
 #!/bin/sh
 # Run an invoicing command as the service user, with the service's secret.
-exec systemd-run --quiet --pipe --wait --collect --uid=invoicing \
+# set-password asks questions, so give it the terminal when there is one.
+if [ -t 0 ] && [ -t 1 ]; then tty=--pty; else tty=--pipe; fi
+exec systemd-run --quiet $tty --wait --collect --uid=invoicing \
   -p WorkingDirectory=/opt/tandemos-invoicing \
+  -E INVOICING_CONFIG=/opt/tandemos-invoicing/conf/config.toml \
+  -E INVOICING_DATA=/opt/tandemos-invoicing/data \
   -p EnvironmentFile=/etc/tandemos-invoicing.env \
   /opt/tandemos-invoicing/.venv/bin/python -m invoicing "$@"

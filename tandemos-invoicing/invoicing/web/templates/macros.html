@@ -1,0 +1,17 @@
+{% macro field(f, value, prefix='') %}
+{% set name, label, kind, required, hint = f %}
+{% set id = prefix ~ name %}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  {% if kind in ('lines', 'emails', 'body') %}
+  <textarea id="{{ id }}" name="{{ id }}" rows="{{ 11 if kind == 'body' else 4 if kind == 'lines' else 2 }}"{% if hint %} aria-describedby="{{ id }}-hint"{% endif %}>{{ value|shown }}</textarea>
+  {% else %}
+  <input id="{{ id }}" name="{{ id }}" type="{{ 'email' if kind == 'email' else 'text' }}" value="{{ value|shown }}"{% if hint %} aria-describedby="{{ id }}-hint"{% endif %} autocomplete="off">
+  {% endif %}
+  {% if hint %}<small id="{{ id }}-hint">{{ hint }}</small>{% endif %}
+  {% if required and not value|shown %}<small class="needed">Needed</small>{% endif %}
+</div>
+{% endmacro %}
+{% macro button(url, label, csrf, class='', confirm='', extra={}) %}
+<form method="post" action="{{ url }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="{{ class }}">{{ label }}</button></form>
+{% endmacro %}

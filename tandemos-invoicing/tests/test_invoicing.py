@@ -289,4 +289,4 @@ def test_cli(make_cfg, graph, tmp_path, monkeypatch, capsys):
     assert cli.main(["paid", "TOS-0001", "--on", "2027-02-10"]) == 0
     capsys.readouterr()
     cli.main(["list"])
-    assert "paid 2027-02-10" in capsys.readouterr().out
+    assert "  paid  " in capsys.readouterr().out

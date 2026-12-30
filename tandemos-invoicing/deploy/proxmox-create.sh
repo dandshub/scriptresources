@@ -52,4 +52,4 @@ pct exec "$CTID" -- bash -c 'set -e
   bash /root/invoicing-src/deploy/install.sh
   rm -rf /root/invoicing-src /root/invoicing.tar.gz'
 
-echo "Container $CTID is ready. Next: pct enter $CTID, then follow the README from 'Configure and test'."
+echo "Done. Container ID: $CTID"

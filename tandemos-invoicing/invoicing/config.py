@@ -1,4 +1,5 @@
 """Load and validate config.toml. Anything doubtful is an error, not a guess."""
+import os
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -12,6 +13,14 @@ TEMPLATE_FIELDS = {"number", "period", "total", "due_date", "client", "business"
 
 class ConfigError(Exception):
     pass
+
+
+class Incomplete(ConfigError):
+    """Valid so far, but CHANGEME placeholders remain."""
+
+    def __init__(self, fields):
+        super().__init__("still to fill in: " + ", ".join(fields))
+        self.fields = fields
 
 
 @dataclass(frozen=True)
@@ -122,18 +131,24 @@ def _emails(values, where):
         raise ConfigError(f"{where} must be a list of email addresses")
 
 
-def load(path) -> Config:
+def read(path) -> dict:
     path = Path(path)
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
+        return tomllib.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
     except FileNotFoundError:
         raise ConfigError(f"{path} not found: copy config.example.toml to it") from None
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path}: {e}") from None
 
+
+def load(path) -> Config:
+    return parse(read(path), Path(path).resolve().parent)
+
+
+def parse(raw: dict, base_dir: Path) -> Config:
     unfilled = list(_placeholders(raw))
     if unfilled:
-        raise ConfigError("still to fill in: " + ", ".join(unfilled))
+        raise Incomplete(unfilled)
 
     settings = _build(Settings, raw.get("settings"), "settings")
     _emails([settings.alert_to], "settings.alert_to")
@@ -191,4 +206,4 @@ def load(path) -> Config:
         raise ConfigError("client ids must be unique")
 
     return Config(settings, business, graph, email, clients,
-                  (path.resolve().parent / settings.data_dir))
+                  Path(os.environ.get("INVOICING_DATA") or base_dir / settings.data_dir))

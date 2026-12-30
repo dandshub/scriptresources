@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Clients{% endblock %}
+{% block main %}
+<div class="heading"><h1>Clients</h1>{% if finished %}<a class="button" href="{{ url_for('client') }}">Add client</a>{% endif %}</div>
+<ul class="card plain">
+{% for c in clients %}
+<li><a href="{{ url_for('client', client_id=c.id) }}">{{ c.name|shown or 'New client' }}</a>
+<span>{{ intervals.get(c.interval_months, 'Every ' ~ c.interval_months ~ ' months') }}</span>
+<span class="tag {{ 'paid' if c.enabled else 'sent' }}">{{ 'Live' if c.enabled else 'Paused' }}</span></li>
+{% endfor %}
+</ul>
+{% endblock %}

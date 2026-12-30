@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import button %}
+{% block title %}Invoices{% endblock %}
+{% block main %}
+<h1>Invoices</h1>
+{% if not secret %}<p class="notice bad">The Microsoft 365 secret is not set, so nothing can be sent. <a href="{{ url_for('settings') }}#graph">How to set it</a></p>{% endif %}
+{% if stale %}<p class="notice bad">{% if last_run %}The last automatic check was {{ last_run }}.{% else %}No automatic check has run yet.{% endif %} If this message stays for more than a day, run <code>systemctl enable --now tandemos-invoicing.timer</code> in the container.</p>{% endif %}
+
+<dl class="figures card">
+  <div><dt>Owed to you</dt><dd>{{ owed|money }}</dd></div>
+  <div><dt>Overdue</dt><dd{% if overdue %} class="alarm"{% endif %}>{{ overdue|money }}</dd></div>
+  <div><dt>Paid</dt><dd>{{ paid|money }}</dd></div>
+</dl>
+
+{% for item in waiting %}
+<div class="card attention">
+  <div><strong>{{ item.client.name }}</strong><br>{{ item.start|longdate }} to {{ item.end|longdate }}
+  {% if item.status == 'late' %}<p>This was due on {{ item.when|longdate }} and has not been sent. To skip it, move the client's first invoice date forward.</p>
+  {% elif item.status == 'overlap' %}<p>Not invoiced, because it overlaps {{ item.clash|join(', ') }}. Set the client's first invoice date to the next unbilled date.</p>
+  {% else %}<p>Due now. It goes out at the next hourly check.</p>{% endif %}</div>
+  <div class="actions">
+  {% if item.status == 'overlap' %}<a class="button" href="{{ url_for('client', client_id=item.client.id) }}">Edit client</a>
+  {% else %}{{ button(url_for('approve'), 'Send now', csrf, 'primary', 'Send this invoice to ' ~ item.client.email_to|join(', ') ~ '?', {'client': item.client.id, 'start': item.start.isoformat()}) }}{% endif %}
+  </div>
+</div>
+{% endfor %}
+
+{% if rows %}
+<div class="card table"><table>
+  <thead><tr><th>Invoice</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set n = r.row.number %}
+  <tr>
+    <td data-label="Invoice"><a class="mono" href="{{ url_for('invoice_pdf', number=n) }}" target="_blank" rel="noopener">{{ n }}</a></td>
+    <td data-label="Client">{{ r.inv.client.name }}</td>
+    <td data-label="Issued">{{ r.inv.issued|longdate }}</td>
+    <td data-label="Due">{{ r.inv.due|longdate }}</td>
+    <td data-label="Total" class="num mono">{{ r.inv.total|money }}</td>
+    <td data-label="Status"><span class="tag {{ {'paid': 'paid', 'sent': 'sent'}.get(r.status, 'warn') }}">{{ r.status|capitalize }}</span>{% if r.row.paid_on %}<small>{{ r.row.paid_on|longdate }}</small>{% endif %}</td>
+    <td class="actions">
+    {% if r.status in ('sent', 'overdue') %}
+      <form method="post" action="{{ url_for('invoice_action', number=n, action='paid') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="date" name="on" value="{{ today.isoformat() }}" aria-label="Date {{ n }} was paid" required><button>Mark paid</button></form>
+    {% elif r.status == 'paid' %}{{ button(url_for('invoice_action', number=n, action='unpaid'), 'Undo', csrf, 'quiet', 'Mark ' ~ n ~ ' as not paid?') }}
+    {% elif r.row.client_id in enabled %}{{ button(url_for('invoice_action', number=n, action='send'), 'Try again', csrf, 'primary') }}
+    {% endif %}
+    </td>
+  </tr>
+  {% if r.status == 'not sent' and (r.row.error or r.row.message_id or r.row.client_id not in enabled) %}
+  <tr class="detail"><td colspan="7">
+    {% if r.row.client_id not in enabled %}<p>This client is paused, so it will not be sent.</p>{% endif %}
+    {% if r.row.error %}<p>{{ r.row.error }}</p>{% endif %}
+    {% if r.row.message_id %}<div class="actions left">
+      {{ button(url_for('invoice_action', number=n, action='arrived'), 'It did arrive', csrf, '', 'Record ' ~ n ~ ' as sent?') }}
+      {{ button(url_for('invoice_action', number=n, action='resend'), 'Send a fresh copy', csrf, '', 'Only do this if the client has not received ' ~ n ~ '. Send it again?') }}
+    </div>{% endif %}
+  </td></tr>
+  {% endif %}
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="card empty">No invoices yet.</p>
+{% endif %}
+
+<h2>Coming up</h2>
+{% if upcoming %}<ul class="card plain">
+{% for u in upcoming %}<li><span>{{ u.client.name }}</span><span>{{ u.when|longdate }}</span><span class="mono">{{ u.total|money }}</span></li>{% endfor %}
+</ul>{% else %}<p class="card empty">No client is live. <a href="{{ url_for('clients') }}">Start one</a> to begin sending.</p>{% endif %}
+{% if not stale %}<p class="muted">Last automatic check: {{ last_run }}</p>{% endif %}
+{% endblock %}

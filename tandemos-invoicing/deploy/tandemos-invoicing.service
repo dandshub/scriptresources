@@ -7,6 +7,8 @@ After=network-online.target
 Type=oneshot
 User=invoicing
 WorkingDirectory=/opt/tandemos-invoicing
+Environment=INVOICING_CONFIG=/opt/tandemos-invoicing/conf/config.toml
+Environment=INVOICING_DATA=/opt/tandemos-invoicing/data
 EnvironmentFile=/etc/tandemos-invoicing.env
 ExecStart=/opt/tandemos-invoicing/.venv/bin/python -m invoicing run
 NoNewPrivileges=true

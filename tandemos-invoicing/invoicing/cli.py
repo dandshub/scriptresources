@@ -1,17 +1,20 @@
 import argparse
 import json
 import os
+import secrets
 import sys
 from datetime import date, datetime
+from getpass import getpass
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import invoice, pdf, runner
-from .config import ConfigError, load
+from .config import ConfigError, Incomplete, load
 from .graph import GRAPH_URL, LOGIN_URL, GraphError, Mailer
 from .store import Busy, Store
 
 
-def _mailer(cfg):
+def make_mailer(cfg):
     secret = os.environ.get("GRAPH_CLIENT_SECRET", "").strip()
     if not secret:
         raise ConfigError("the GRAPH_CLIENT_SECRET environment variable is not set")
@@ -20,24 +23,21 @@ def _mailer(cfg):
                   os.environ.get("INVOICING_GRAPH_URL", GRAPH_URL))
 
 
-def _sample(cfg, client, today):
-    dates = list(invoice.billing_dates(client, max(today, client.first_invoice_date)))
-    when, start, end = dates[-1]
-    return invoice.build(cfg, client, "SAMPLE", when, start, end)
+def today_for(cfg):
+    return datetime.now(ZoneInfo(cfg.settings.timezone)).date()
 
 
-def _status(row, today):
-    content = json.loads(row["content"])
+def status(row, today):
     if row["paid_on"]:
-        return f"paid {row['paid_on']}"
+        return "paid"
     if not row["sent_at"]:
-        return "NOT SENT"
-    return "OVERDUE" if content["due"] < today.isoformat() else "sent"
+        return "not sent"
+    return "overdue" if json.loads(row["content"])["due"] < today.isoformat() else "sent"
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="invoicing", description="TandemOS invoicing")
-    p.add_argument("--config", default="config.toml")
+    p.add_argument("--config", default=os.environ.get("INVOICING_CONFIG", "config.toml"))
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate the config and the Graph sign-in; sends nothing")
     sub.add_parser("preview", help="write a sample PDF per client; sends nothing")
@@ -54,6 +54,8 @@ def main(argv=None):
         s.add_argument("number")
         if name == "paid":
             s.add_argument("--on", type=date.fromisoformat, help="YYYY-MM-DD, default today")
+    s = sub.add_parser("set-password", help="set the web page password")
+    s.add_argument("--generate", action="store_true", help="make one up and print it")
     args = p.parse_args(argv)
 
     try:
@@ -64,42 +66,57 @@ def main(argv=None):
 
 
 def _dispatch(args):
-    cfg = load(args.config)
-    today = datetime.now(ZoneInfo(cfg.settings.timezone)).date()
+    if args.command == "set-password":
+        from .web.auth import Auth
+        password = secrets.token_urlsafe(12) if args.generate else getpass("New password: ")
+        if not args.generate and getpass("Again: ") != password:
+            raise ConfigError("the passwords do not match")
+        Auth(Path(args.config).resolve().parent).set_password(password)
+        print(password if args.generate else "Password changed.")
+        return 0
+
+    try:
+        cfg = load(args.config)
+    except Incomplete:
+        if args.command != "run":
+            raise
+        print("setup is not finished, nothing to do")
+        return 0
+    today = today_for(cfg)
 
     if args.command == "check":
         for c in cfg.clients:
-            inv = _sample(cfg, c, today)
+            inv = runner.sample(cfg, c, today)
             print(f"{c.id}: {invoice.money(inv['total'])} every {c.interval_months} month(s) "
                   f"from {invoice.fmt_date(c.first_invoice_date)}, "
                   f"to {', '.join(c.email_to)}, {'ENABLED' if c.enabled else 'not enabled'}")
-        _mailer(cfg).token()
+        make_mailer(cfg).token()
         print("Graph sign-in works. Use test-email to prove mail permissions.")
         return 0
 
     if args.command in ("preview", "test-email"):
-        mailer = _mailer(cfg) if args.command == "test-email" else None
+        mailer = make_mailer(cfg) if args.command == "test-email" else None
         for c in cfg.clients:
-            inv = _sample(cfg, c, today)
-            data = pdf.render(inv, sample=True)
             if mailer:
-                subject, body = invoice.email_text(cfg, inv)
-                mailer.send_draft(mailer.create_draft(
-                    f"[TEST] {subject}", body, [cfg.settings.alert_to],
-                    pdf=data, filename="Sample invoice.pdf"))
+                runner.send_test(cfg, c, mailer, today)
                 print(f"{c.id}: sample sent to {cfg.settings.alert_to}")
             else:
                 cfg.data_dir.mkdir(parents=True, exist_ok=True)
                 out = cfg.data_dir / f"sample-{c.id}.pdf"
-                out.write_bytes(data)
+                out.write_bytes(pdf.render(runner.sample(cfg, c, today), sample=True))
                 print(out)
         return 0
 
     store = Store(cfg.data_dir)
 
     if args.command == "run":
-        mailer = _mailer(cfg)
+        if not any(c.enabled for c in cfg.clients):
+            print("no client is enabled, nothing to do")
+            store.set_meta("last_run", runner.now())
+            return 0
+        mailer = make_mailer(cfg)
         with store.lock():
+            store.set_meta("last_run", runner.now())
             problems = runner.run(cfg, store, mailer, today, args.include_late)
             for _, text in problems:
                 print(f"problem: {text}", file=sys.stderr)
@@ -110,7 +127,7 @@ def _dispatch(args):
         for row in store.all():
             inv = json.loads(row["content"])
             print(f"{row['number']}  {inv['issued']}  due {inv['due']}  "
-                  f"{invoice.money(inv['total']):>12}  {_status(row, today):<16}  "
+                  f"{invoice.money(inv['total']):>12}  {status(row, today):<8}  "
                   f"{inv['client']['name']}")
         return 0
 
@@ -127,7 +144,7 @@ def _dispatch(args):
         elif row["sent_at"]:
             raise ConfigError(f"{args.number} is already recorded as sent")
         elif args.command == "mark-sent":
-            store.update(row["seq"], "sent_at", runner._now())
+            store.update(row["seq"], "sent_at", runner.now())
         else:
             store.update(row["seq"], "message_id", None)
     return 0

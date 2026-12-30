@@ -41,6 +41,12 @@ def money(value) -> str:
     return f"{'-' if value < 0 else ''}£{abs(value):,.2f}"
 
 
+def plain(value) -> str:
+    """A quantity without trailing zeros: 1.0 -> 1, 2.50 -> 2.5."""
+    text = f"{value:f}" if isinstance(value, Decimal) else str(value)
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def _penny(value: Decimal) -> Decimal:
     return value.quantize(PENNY, rounding=ROUND_HALF_UP)
 
@@ -57,7 +63,7 @@ def build(cfg, client, number, issued: date, start: date, end: date) -> dict:
         net += amount
         lines.append({
             "description": line.description.replace("{period}", period),
-            "quantity": str(line.quantity),
+            "quantity": plain(line.quantity),
             "unit_price": str(line.unit_price),
             "amount": str(amount),
         })

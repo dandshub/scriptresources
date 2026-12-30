@@ -17,11 +17,11 @@ def deliver(cfg, client, store, mailer, row):
             if e.status == 404:
                 raise GraphError(
                     f"cannot tell whether {row['number']} was sent: its message is no longer in "
-                    f"the mailbox. Check with the client, then run 'mark-sent {row['number']}' "
-                    f"or 'retry {row['number']}'", 404) from None
+                    f"the mailbox. Check with the client, then record it as sent "
+                    "or send a fresh copy", 404) from None
             raise
         if already_sent:
-            store.update(row["seq"], "sent_at", _now())
+            store.update(row["seq"], "sent_at", now())
             return
     else:
         subject, body = invoice.email_text(cfg, json.loads(row["content"]))
@@ -41,38 +41,55 @@ def deliver(cfg, client, store, mailer, row):
             else:
                 store.update(row["seq"], "message_id", None)
         raise
-    store.update(row["seq"], "sent_at", _now())
+    store.update(row["seq"], "sent_at", now())
 
 
-def _now():
+def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def run(cfg, store, mailer, today, include_late=False, log=print):
-    """Return a list of (alert key, problem). Empty means all is well."""
+def outstanding(cfg, client, store, today):
+    """Periods billable by today with no invoice yet, as dicts with a status:
+    'due' (send it), 'late' (needs approval) or 'overlap' (never sent)."""
+    existing = [(r["period_start"], r["period_end"], r["number"])
+                for r in store.for_client(client.id)]
+    found = []
+    for when, start, end in invoice.billing_dates(client, today):
+        s, e = start.isoformat(), end.isoformat()
+        if any((s, e) == (x[0], x[1]) for x in existing):
+            continue
+        clash = [x[2] for x in existing if s <= x[1] and x[0] <= e]
+        late = (today - when).days > cfg.settings.max_late_days
+        found.append({"client": client, "when": when, "start": start, "end": end, "clash": clash,
+                      "status": "overlap" if clash else "late" if late else "due"})
+    return found
+
+
+def run(cfg, store, mailer, today, include_late=False, approve=(), log=print):
+    """Return a list of (alert key, problem). Empty means all is well.
+
+    approve holds (client id, period start) pairs allowed despite being late.
+    """
     problems = []
     for client in cfg.clients:
         if not client.enabled:
             log(f"{client.id}: not enabled, skipped")
             continue
-        existing = [(r["period_start"], r["period_end"], r["number"])
-                    for r in store.for_client(client.id)]
-        for when, start, end in invoice.billing_dates(client, today):
-            s, e = start.isoformat(), end.isoformat()
-            if any((s, e) == (x[0], x[1]) for x in existing):
+        for item in outstanding(cfg, client, store, today):
+            start, end = item["start"], item["end"]
+            label = f"{client.name}, {invoice.fmt_period(start, end)}"
+            key = f"{client.id}:{start}:{end}"
+            if item["status"] == "overlap":
+                problems.append((f"overlap:{key}",
+                                 f"{label}: not invoiced, overlaps {', '.join(item['clash'])}. "
+                                 "Set the first invoice date to the next unbilled date."))
                 continue
-            label = f"{client.id}, {invoice.fmt_period(start, end)}"
-            clash = [x[2] for x in existing if s <= x[1] and x[0] <= e]
-            if clash:
-                problems.append((f"overlap:{client.id}:{s}:{e}",
-                                 f"{label}: not invoiced, overlaps {', '.join(clash)}. "
-                                 "Set first_invoice_date to the next unbilled date."))
-                continue
-            if (today - when).days > cfg.settings.max_late_days and not include_late:
-                problems.append((f"late:{client.id}:{s}:{e}",
-                                 f"{label}: not invoiced, it was due on {invoice.fmt_date(when)}. "
-                                 "Run with --include-late to send it, or move "
-                                 "first_invoice_date forward to skip it."))
+            approved = include_late or (client.id, start.isoformat()) in approve
+            if item["status"] == "late" and not approved:
+                problems.append((f"late:{key}",
+                                 f"{label}: not invoiced, it was due on "
+                                 f"{invoice.fmt_date(item['when'])}. Approve it on the web page, "
+                                 "or move the first invoice date forward to skip it."))
                 continue
 
             def make(number):
@@ -81,7 +98,6 @@ def run(cfg, store, mailer, today, include_late=False, log=print):
 
             number = store.issue(client.id, cfg.settings.invoice_prefix,
                                  cfg.settings.first_number, start, end, make)
-            existing.append((s, e, number))
             log(f"{number}: issued for {label}")
 
         for row in store.for_client(client.id):
@@ -89,10 +105,27 @@ def run(cfg, store, mailer, today, include_late=False, log=print):
                 continue
             try:
                 deliver(cfg, client, store, mailer, row)
+                store.update(row["seq"], "error", None)
                 log(f"{row['number']}: sent to {', '.join(client.email_to)}")
             except GraphError as e:
+                store.update(row["seq"], "error", str(e))
                 problems.append((f"send:{row['number']}:{today}", f"{row['number']}: not sent. {e}"))
     return problems
+
+
+def sample(cfg, client, today):
+    dates = list(invoice.billing_dates(client, max(today, client.first_invoice_date)))
+    when, start, end = dates[-1]
+    return invoice.build(cfg, client, "SAMPLE", when, start, end)
+
+
+def send_test(cfg, client, mailer, today):
+    """Email a sample to the owner, never to the client."""
+    inv = sample(cfg, client, today)
+    subject, body = invoice.email_text(cfg, inv)
+    mailer.send_draft(mailer.create_draft(
+        f"[TEST] {subject}", body, [cfg.settings.alert_to],
+        pdf=pdf.render(inv, sample=True), filename="Sample invoice.pdf"))
 
 
 def alert(cfg, store, mailer, problems, log=print):

@@ -15,9 +15,11 @@ CREATE TABLE IF NOT EXISTS invoices (
     message_id   TEXT,                   -- Graph draft, once created
     sent_at      TEXT,
     paid_on      TEXT,
+    error        TEXT,                   -- why the last attempt to send failed
     UNIQUE (client_id, period_start)
 );
 CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
@@ -32,6 +34,12 @@ class Store:
         self.db = sqlite3.connect(data_dir / "invoices.db")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        columns = [r["name"] for r in self.db.execute("PRAGMA table_info(invoices)")]
+        if "error" not in columns:  # ledger from before the web page existed
+            self.db.execute("ALTER TABLE invoices ADD COLUMN error TEXT")
+
+    def close(self):
+        self.db.close()
 
     @contextmanager
     def lock(self):
@@ -73,7 +81,7 @@ class Store:
         return self.db.execute("SELECT * FROM invoices WHERE number = ?", (number,)).fetchone()
 
     def update(self, seq, column, value):
-        assert column in ("message_id", "sent_at", "paid_on")
+        assert column in ("message_id", "sent_at", "paid_on", "error")
         with self.db:
             self.db.execute(f"UPDATE invoices SET {column} = ? WHERE seq = ?", (value, seq))
 
@@ -83,3 +91,11 @@ class Store:
     def mark_alerted(self, key):
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO alerts VALUES (?)", (key,))
+
+    def get_meta(self, key):
+        row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row and row["value"]
+
+    def set_meta(self, key, value):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, value))

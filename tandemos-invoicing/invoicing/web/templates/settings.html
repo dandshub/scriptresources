@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import field %}
+{% block title %}Settings{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% for key, title, fields in sections %}
+<section class="card" id="{{ key }}"><h2>{{ title }}</h2>
+{% if key == 'graph' %}<p class="muted">Client secret: <strong>{{ 'set' if secret else 'not set' }}</strong>. For safety it is not editable here. In the container, put it in <code>/etc/tandemos-invoicing.env</code>, then run <code>systemctl restart tandemos-invoicing-web</code>.</p>{% endif %}
+<div class="{{ 'stack' if key == 'email' else 'grid' }}">
+{% for f in fields %}{{ field(f, raw.get(key, {}).get(f[0]), key ~ '.') }}{% endfor %}
+</div></section>
+{% endfor %}
+<button class="primary">Save</button>
+</form>
+<form method="post" action="{{ url_for('password') }}" class="card separate">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<h2>Change password</h2><div class="grid">
+<div class="field"><label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+<div class="field"><label for="new">New password</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="10" required aria-describedby="new-hint"><small id="new-hint">At least 10 characters</small></div>
+</div><button>Change password</button></form>
+{% endblock %}
