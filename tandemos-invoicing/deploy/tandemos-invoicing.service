@@ -1,0 +1,16 @@
+[Unit]
+Description=Issue and send TandemOS invoices that are due
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=invoicing
+WorkingDirectory=/opt/tandemos-invoicing
+EnvironmentFile=/etc/tandemos-invoicing.env
+ExecStart=/opt/tandemos-invoicing/.venv/bin/python -m invoicing run
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tandemos-invoicing/data

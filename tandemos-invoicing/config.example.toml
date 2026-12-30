@@ -1,0 +1,61 @@
+# Copy to config.toml (git-ignored) and replace every CHANGEME.
+# The Graph client secret does not go here: it is the GRAPH_CLIENT_SECRET
+# environment variable.
+
+[settings]
+alert_to = "CHANGEME@example.com"   # problems and test emails go here
+bcc = []                            # e.g. ["you@example.com"] for a copy of each invoice
+invoice_prefix = "TOS-"             # numbers run TOS-0001, TOS-0002, ...
+first_number = 1
+max_late_days = 7                   # older missed invoices wait for your say-so
+
+[business]
+name = "CHANGEME legal entity name"
+address = ["CHANGEME street", "CHANGEME town", "CHANGEME postcode"]
+contact_email = "CHANGEME@example.com"
+company_number = "CHANGEME"         # "" if not a limited company
+vat_number = "CHANGEME"             # "" if not VAT registered: no VAT is charged
+vat_rate = 20
+bank_name = "CHANGEME account name"
+sort_code = "CHANGEME"
+account_number = "CHANGEME"
+
+[graph]
+tenant_id = "CHANGEME"
+client_id = "CHANGEME"
+sender = "CHANGEME@example.com"     # mailbox the invoices are sent from
+
+[email]
+subject = "Invoice {number} for Tandem OS"
+body = """
+Hello,
+
+Please find attached invoice {number} for Tandem OS, covering {period}.
+
+Total due: {total}
+Payment due by: {due_date}
+
+Bank details are on the invoice. Please use {number} as the payment reference.
+
+Kind regards,
+{business}
+"""
+
+# Add another [[clients]] block, with its own [[clients.lines]], per client.
+[[clients]]
+id = "client-1"                     # never change once invoices have been issued
+enabled = false                     # nothing is issued or sent until this is true
+name = "CHANGEME client name"
+address = ["CHANGEME street", "CHANGEME town", "CHANGEME postcode"]
+email_to = ["CHANGEME@example.com"]
+email_cc = []
+purchase_order = ""
+first_invoice_date = 2027-02-01     # later invoices fall on the same day of the month
+interval_months = 1                 # 3 = quarterly, 12 = yearly
+billing = "advance"                 # or "arrears"
+payment_terms_days = 14
+
+[[clients.lines]]
+description = "Tandem OS subscription, {period}"
+quantity = 1
+unit_price = "CHANGEME"             # excluding VAT, as a number without quotes: 250.00

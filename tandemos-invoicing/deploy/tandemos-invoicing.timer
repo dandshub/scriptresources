@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for due TandemOS invoices
+
+[Timer]
+# Hourly in office hours. Each run only does what is outstanding, so the later
+# ones are retries for an earlier failure and otherwise do nothing.
+OnCalendar=*-*-* 08..17:05:00 Europe/London
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,8 @@
+# This repository is public: never commit real client, bank or Graph details.
+config.toml
+*.env
+data/
+*.pdf
+.venv/
+__pycache__/
+.pytest_cache/
