@@ -17,7 +17,10 @@ keep client, bank and Graph details in those and nowhere else.
   automatically. Older ones are held and you are emailed.
 - **Issued invoices never change.** Config changes affect future invoices only.
 - **Invoice numbers have no gaps.**
-- **VAT** is charged only if `vat_number` is filled in, at one rate per invoice.
+- **No VAT.** Nothing mentions or charges it unless you add a `vat_number` to
+  `[business]`, which you would do only on becoming VAT registered.
+- **Tandem OS branding** on the PDF and the email. Logo, colours and fonts match
+  the website; the fonts are bundled under the Open Font License.
 
 It does not send payment reminders, raise credit notes or post to accounting
 software.

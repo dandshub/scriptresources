@@ -14,8 +14,8 @@ name = "CHANGEME legal entity name"
 address = ["CHANGEME street", "CHANGEME town", "CHANGEME postcode"]
 contact_email = "CHANGEME@example.com"
 company_number = "CHANGEME"         # "" if not a limited company
-vat_number = "CHANGEME"             # "" if not VAT registered: no VAT is charged
-vat_rate = 20
+# Not VAT registered, so no VAT appears anywhere. If that changes, add
+# vat_number = "GB..." here and VAT at 20% is charged on new invoices.
 bank_name = "CHANGEME account name"
 sort_code = "CHANGEME"
 account_number = "CHANGEME"
@@ -58,4 +58,4 @@ payment_terms_days = 14
 [[clients.lines]]
 description = "Tandem OS subscription, {period}"
 quantity = 1
-unit_price = "CHANGEME"             # excluding VAT, as a number without quotes: 250.00
+unit_price = "CHANGEME"             # a number without quotes: 250.00

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from invoicing import cli, invoice, runner
+from invoicing import cli, email_html, invoice, runner
 from invoicing.config import ConfigError, load
 from invoicing.graph import Mailer
 from invoicing.store import Busy, Store
@@ -132,12 +132,14 @@ def test_arrears_covers_previous_period(make_cfg):
         (date(2027, 2, 1), date(2026, 11, 1), date(2027, 1, 31))]
 
 
-def test_vat_only_when_registered(make_cfg):
+def test_vat_only_when_registered(make_cfg, tmp_path):
     def total(cfg):
         i = invoice.build(cfg, cfg.clients[0], "N", *[date(2027, 2, 1)] * 3)
         return i["net"], i["vat"], i["total"]
-    assert total(make_cfg()) == ("249.99", "50.00", "299.99")
-    assert total(make_cfg(vat_number='""')) == ("249.99", "0", "249.99")
+    assert total(make_cfg()) == ("249.99", "0", "249.99")
+    (tmp_path / "vat.toml").write_text(
+        config_text().replace("[business]", '[business]\nvat_number = "GB1"'))
+    assert total(load(tmp_path / "vat.toml")) == ("249.99", "50.00", "299.99")
 
 
 # --- config
@@ -149,7 +151,7 @@ def test_untouched_example_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("bad", [
-    {"unit_price": '"250"'}, {"unit_price": 0}, {"unit_price": 1.005}, {"vat_rate": 0.2},
+    {"unit_price": '"250"'}, {"unit_price": 0}, {"unit_price": 1.005}, 
     {"interval_months": 0}, {"first_invoice_date": '"2027-02-01"'}, {"enabled": '"false"'},
     {"billing": '"monthly"'},
 ])
@@ -171,9 +173,16 @@ def test_sends_once_per_period(make_cfg, graph):
     assert problems == [] and [r["number"] for r in store.all()] == ["TOS-0001", "TOS-0002"]
     m = graph.sent[0]
     assert m["subject"] == "Invoice TOS-0001 for Tandem OS"
-    assert "£299.99" in m["body"]["content"] and "15 February 2027" in m["body"]["content"]
+    assert "£249.99" in m["body"]["content"] and "15 February 2027" in m["body"]["content"]
+    assert [a["name"] for a in m["attachments"]] == ["Invoice TOS-0001.pdf", "tandemos-logo.png"]
     pdf = base64.b64decode(m["attachments"][0]["contentBytes"])
     assert pdf.startswith(b"%PDF") and pdf == store.all()[0]["pdf"]
+
+
+def test_email_escapes_text():
+    html = email_html.wrap("Smith & <Co>\nline two\n\nnext")
+    assert "Smith &amp; &lt;Co&gt;<br>line two</p>" in html
+    assert f"cid:{email_html.LOGO_CID}" in html
 
 
 def test_disabled_client_gets_nothing(make_cfg, graph):

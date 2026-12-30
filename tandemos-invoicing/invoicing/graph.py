@@ -11,6 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .email_html import LOGO, LOGO_CID, wrap
+
 LOGIN_URL = "https://login.microsoftonline.com"
 GRAPH_URL = "https://graph.microsoft.com/v1.0"
 
@@ -72,15 +74,18 @@ class Mailer:
             return [{"emailAddress": {"address": a}} for a in addresses]
 
         message = {
-            "subject": subject, "body": {"contentType": "Text", "content": body},
+            "subject": subject, "body": {"contentType": "HTML", "content": wrap(body)},
             "toRecipients": people(to), "ccRecipients": people(cc), "bccRecipients": people(bcc),
         }
+        def attach(name, content_type, data, **extra):
+            return {"@odata.type": "#microsoft.graph.fileAttachment", "name": name,
+                    "contentType": content_type,
+                    "contentBytes": base64.b64encode(data).decode(), **extra}
+
+        message["attachments"] = [
+            attach("tandemos-logo.png", "image/png", LOGO, isInline=True, contentId=LOGO_CID)]
         if pdf:
-            message["attachments"] = [{
-                "@odata.type": "#microsoft.graph.fileAttachment",
-                "name": filename, "contentType": "application/pdf",
-                "contentBytes": base64.b64encode(pdf).decode(),
-            }]
+            message["attachments"].insert(0, attach(filename, "application/pdf", pdf))
         return self._call("POST", "/messages", message)["id"]
 
     def is_draft(self, message_id) -> bool:
