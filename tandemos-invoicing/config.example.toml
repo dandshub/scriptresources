@@ -6,7 +6,7 @@
 alert_to = "CHANGEME@example.com"   # problems and test emails go here
 bcc = []                            # e.g. ["you@example.com"] for a copy of each invoice
 invoice_prefix = "TOS-"             # numbers run TOS-0001, TOS-0002, ...
-first_number = 1
+first_number = 1                    # raise it to skip ahead, never to go back
 max_late_days = 7                   # older missed invoices wait for your say-so
 
 [business]

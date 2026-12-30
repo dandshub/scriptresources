@@ -52,7 +52,7 @@ class Store:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             last = self.db.execute("SELECT max(seq) FROM invoices").fetchone()[0]
-            seq = first_number if last is None else last + 1
+            seq = max(first_number, (last or 0) + 1)
             number = f"{prefix}{seq:04d}"
             content, pdf = make(number)
             self.db.execute(

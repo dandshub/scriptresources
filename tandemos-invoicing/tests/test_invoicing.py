@@ -246,6 +246,13 @@ def test_failed_issue_leaves_no_gap(make_cfg):
         store.issue("a", "X", 1, d, d, lambda n: ({}, b""))
 
 
+def test_first_number_can_skip_ahead_only(make_cfg):
+    store = Store(make_cfg().data_dir)
+    got = [store.issue("a", "X", first, date(2027, m, 1), date(2027, m, 2), lambda n: ({}, b""))
+           for m, first in ((1, 1), (2, 5), (3, 1))]
+    assert got == ["X0001", "X0005", "X0006"]
+
+
 def test_only_one_run_at_a_time(make_cfg):
     cfg = make_cfg()
     with Store(cfg.data_dir).lock():
